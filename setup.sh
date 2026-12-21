@@ -29,6 +29,9 @@ readonly SETUP_LOG="/var/log/devops-app-setup.log"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly REPO_DIR
 DOMAIN=""
+SKIP_FIREWALL=0
+SKIP_SSH=0
+ADMIN_USER=""
 
 # ----------------------------------------------------------------------------
 # Helpers
@@ -49,6 +52,10 @@ Usage: sudo ./setup.sh [options]
 
 Options:
   --domain NAME   host name used in the TLS certificate (default: this machine's hostname)
+  --skip-firewall do not touch the firewall
+  --skip-ssh      do not harden sshd
+  --admin-user U  user whose SSH key must exist before password login is disabled
+                  (default: the user who ran sudo)
   -h, --help      show this help
 EOF
 }
@@ -57,6 +64,9 @@ parse_args() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --domain)  [[ $# -ge 2 ]] || die "--domain needs a value"; DOMAIN="$2"; shift 2 ;;
+            --skip-firewall) SKIP_FIREWALL=1; shift ;;
+            --skip-ssh)      SKIP_SSH=1; shift ;;
+            --admin-user)    [[ $# -ge 2 ]] || die "--admin-user needs a value"; ADMIN_USER="$2"; shift 2 ;;
             -h|--help) usage; exit 0 ;;
             *)         usage >&2; die "unknown option: $1" ;;
         esac
@@ -87,6 +97,7 @@ preflight() {
 
     local required=(app/webapp.py app/wsgi.py app/requirements.txt config/app.conf config/app.env.example
                     config/devops-app.service config/nginx/devops-app.conf config/logrotate/devops-app
+                    config/ssh/00-devops-hardening.conf
                     scripts/health_check.sh config/monitor.conf config/cron/devops-app-monitor)
     for f in "${required[@]}"; do
         [[ -f "${REPO_DIR}/${f}" ]] || die "missing ${f} - run setup.sh from a full checkout of the repository"
@@ -206,6 +217,77 @@ install_monitoring() {
     systemctl enable --now cron >/dev/null 2>&1 || warn "could not enable the cron service - monitoring will not run"
 }
 
+configure_firewall() {
+    if [[ $SKIP_FIREWALL -eq 1 ]]; then
+        log "skipping firewall configuration (--skip-firewall)"
+        return
+    fi
+    command -v ufw >/dev/null 2>&1 || apt-get install -y -qq ufw >/dev/null
+
+    local ssh_port
+    ssh_port="$(sshd -T 2>/dev/null | awk '$1 == "port" { print $2; exit }')" || true
+    ssh_port="${ssh_port:-22}"
+
+    log "configuring ufw: deny incoming, allow ${ssh_port}/tcp (SSH), 80/tcp (HTTP), 443/tcp (HTTPS)"
+    ufw default deny incoming >/dev/null
+    ufw default allow outgoing >/dev/null
+    # SSH is allowed BEFORE the firewall is enabled, otherwise the current session would be cut off
+    ufw allow "${ssh_port}/tcp" comment 'SSH' >/dev/null
+    ufw allow 80/tcp comment 'HTTP' >/dev/null
+    ufw allow 443/tcp comment 'HTTPS' >/dev/null
+    ufw --force enable >/dev/null
+    ufw status verbose
+}
+
+harden_ssh() {
+    if [[ $SKIP_SSH -eq 1 ]]; then
+        log "skipping SSH hardening (--skip-ssh)"
+        return
+    fi
+    command -v sshd >/dev/null 2>&1 || apt-get install -y -qq openssh-server >/dev/null
+
+    # Safety first: never disable password login unless the admin can still get in with a key.
+    local admin home keys dropin backup=""
+    admin="${ADMIN_USER:-${SUDO_USER:-root}}"
+    home="$(getent passwd "$admin" | cut -d: -f6)"
+    [[ -n "$home" ]] || die "admin user '${admin}' does not exist (use --admin-user)"
+    keys="${home}/.ssh/authorized_keys"
+    if ! grep -Eqs '^(ssh-|ecdsa-|sk-)' "$keys"; then
+        warn "no SSH public key found in ${keys}"
+        warn "NOT hardening sshd: disabling passwords now would lock you out."
+        warn "Add a key (ssh-copy-id ${admin}@<server>), then run: sudo ./setup.sh --admin-user ${admin}"
+        return
+    fi
+    if ! grep -Eqs '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/' /etc/ssh/sshd_config; then
+        warn "/etc/ssh/sshd_config does not include sshd_config.d/*.conf - skipping SSH hardening"
+        return
+    fi
+
+    dropin="/etc/ssh/sshd_config.d/00-devops-hardening.conf"
+    if [[ -f "$dropin" ]]; then backup="$(mktemp)"; cp -p "$dropin" "$backup"; fi
+    install -d -m 0755 /etc/ssh/sshd_config.d /run/sshd
+    install -m 0644 "${REPO_DIR}/config/ssh/00-devops-hardening.conf" "$dropin"
+    if [[ "$admin" == "root" ]]; then
+        # only root has a key here: keep key-based root login so we do not lock ourselves out
+        sed -i 's/^PermitRootLogin .*/PermitRootLogin prohibit-password/' "$dropin"
+    fi
+
+    if ! sshd -t; then
+        if [[ -n "$backup" ]]; then cp -p "$backup" "$dropin"; else rm -f "$dropin"; fi
+        die "sshd rejected the new configuration - rolled back, SSH left unchanged"
+    fi
+    systemctl reload ssh 2>/dev/null || systemctl reload sshd
+
+    local effective
+    effective="$(sshd -T 2>/dev/null | awk '$1 == "passwordauthentication" { print $2 }')"
+    if [[ "$effective" == "no" ]]; then
+        log "SSH hardened: key-only login for ${admin} (PasswordAuthentication no)"
+    else
+        warn "effective PasswordAuthentication is '${effective}' - another file in sshd_config.d overrides ${dropin}"
+    fi
+    warn "keep this session open and test a NEW ssh login from another terminal before logging out"
+}
+
 verify_deployment() {
     log "verifying deployment"
     local i
@@ -251,6 +333,8 @@ main() {
     install_systemd_service
     configure_nginx
     install_monitoring
+    configure_firewall
+    harden_ssh
     verify_deployment
     print_summary
 }
