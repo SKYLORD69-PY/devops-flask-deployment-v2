@@ -86,7 +86,8 @@ preflight() {
     fi
 
     local required=(app/webapp.py app/wsgi.py app/requirements.txt config/app.conf config/app.env.example
-                    config/devops-app.service config/nginx/devops-app.conf config/logrotate/devops-app)
+                    config/devops-app.service config/nginx/devops-app.conf config/logrotate/devops-app
+                    scripts/health_check.sh config/monitor.conf config/cron/devops-app-monitor)
     for f in "${required[@]}"; do
         [[ -f "${REPO_DIR}/${f}" ]] || die "missing ${f} - run setup.sh from a full checkout of the repository"
     done
@@ -193,6 +194,18 @@ configure_nginx() {
     systemctl restart nginx
 }
 
+install_monitoring() {
+    log "installing health monitoring (health_check.sh + cron job)"
+    install -o root -g "$APP_GROUP" -m 0750 "${REPO_DIR}/scripts/health_check.sh" "${APP_HOME}/scripts/health_check.sh"
+    install -o root -g "$APP_GROUP" -m 0640 "${REPO_DIR}/config/monitor.conf" "${CONF_DIR}/monitor.conf"
+    install -o root -g root -m 0644 "${REPO_DIR}/config/cron/devops-app-monitor" /etc/cron.d/devops-app-monitor
+    # pre-create the log so it belongs to the service user even if root runs the script first
+    touch "${LOG_DIR}/monitor.log"
+    chown "$APP_USER":"$APP_GROUP" "${LOG_DIR}/monitor.log"
+    chmod 0640 "${LOG_DIR}/monitor.log"
+    systemctl enable --now cron >/dev/null 2>&1 || warn "could not enable the cron service - monitoring will not run"
+}
+
 verify_deployment() {
     log "verifying deployment"
     local i
@@ -237,6 +250,7 @@ main() {
     setup_tls_certificate
     install_systemd_service
     configure_nginx
+    install_monitoring
     verify_deployment
     print_summary
 }
