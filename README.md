@@ -81,6 +81,7 @@ sudo ss -tlnp | grep -E ':(80|443|8000)\b'  # who listens where
 - nginx reverse proxy with HTTP to HTTPS redirect, TLS 1.2/1.3 and security headers
 - Configuration via INI file and environment variables, secrets generated at install time
 - Idempotent `setup.sh` with error handling and a setup log
+- Monitoring: cron runs `health_check.sh` every minute (disk, memory, CPU, `/health`) with timestamped WARN/CRIT logging
 - Hardening: SSH key-only login (password and root login disabled) and a `ufw` firewall that allows only 22, 80 and 443
 
 ## Git workflow
