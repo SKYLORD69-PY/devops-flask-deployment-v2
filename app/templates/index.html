@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ name }}</title>
+  <style>
+    :root { --ink: #1f2933; --muted: #52606d; --line: #e4e7eb; --accent: #2563eb; --ok-bg: #dcfce7; --ok-ink: #14532d; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem 1rem;
+           background: #f1f5f9; color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .card { width: 100%; max-width: 40rem; background: #fff; border-radius: 14px; padding: 2.25rem 2rem;
+            box-shadow: 0 6px 24px rgba(15, 23, 42, .08); }
+    h1 { margin: 0 0 .25rem; text-align: center; color: var(--accent); font-size: 2rem; }
+    .greeting { margin: 0 0 .9rem; text-align: center; color: var(--muted); }
+    .badges { display: flex; justify-content: center; gap: .5rem; flex-wrap: wrap; margin-bottom: 1.4rem; }
+    .pill { display: inline-block; padding: .2rem .8rem; border-radius: 999px; background: var(--ok-bg); color: var(--ok-ink); font-size: .85rem; }
+    .who { margin: 0 0 1.4rem; padding: 0; list-style: none; text-align: center; line-height: 1.8; }
+    .who strong { font-weight: 600; }
+    table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+    td { border-top: 1px solid var(--line); padding: .5rem .3rem; vertical-align: top; word-break: break-word; }
+    td:first-child { color: var(--muted); width: 11rem; }
+    .links { margin: 1.2rem 0 0; text-align: center; font-size: .9rem; color: var(--muted); }
+    code { background: #f0f4f8; padding: .1rem .35rem; border-radius: 4px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>{{ name }}</h1>
+    <p class="greeting">{{ greeting }}</p>
+    <div class="badges">
+      <span class="pill">v{{ version }}</span>
+      <span class="pill">{{ environment }}</span>
+    </div>
+    <ul class="who">
+      <li><strong>Student:</strong> {{ student }}</li>
+      <li><strong>University:</strong> {{ university }}</li>
+      <li><strong>Course:</strong> {{ course }}</li>
+    </ul>
+    <table>
+      <tr><td>Environment</td><td>{{ environment }}</td></tr>
+      <tr><td>Served by host</td><td>{{ hostname }}</td></tr>
+      <tr><td>Uptime</td><td>{{ uptime }} s</td></tr>
+      <tr><td>Client IP (as seen by app)</td><td>{{ client_ip }}</td></tr>
+      <tr><td>X-Forwarded-For</td><td>{{ forwarded_for }}</td></tr>
+      <tr><td>Scheme / Host</td><td>{{ scheme }} / {{ host }}</td></tr>
+    </table>
+    <p class="links">Endpoints: <code><a href="/health">/health</a></code> <code><a href="/api/info">/api/info</a></code></p>
+  </main>
+</body>
+</html>
