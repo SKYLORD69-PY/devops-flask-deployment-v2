@@ -45,7 +45,7 @@ or the firewall; if 5 already fails, it is the app.
 |--|--|
 | **Break** | `sudo systemctl stop devops-app` |
 | **Symptom** | `curl -k https://localhost/health` returns `502 Bad Gateway` |
-| **Diagnosis** | 1. `systemctl status devops-app` shows `inactive (dead)`. 2. `ss -tlnp` shows nginx on 80/443 but **nothing on 8000**. 3. `curl http://127.0.0.1:8000/health` fails with *connection refused*. 4. nginx error log: `connect() failed (111: Connection refused) while connecting to upstream ... upstream: "http://127.0.0.1:8000/health"` |
+| **Diagnosis** | 1. `systemctl status devops-app` shows `inactive (dead)`. 2. `ss -tlnp` shows nginx on 80/443 but **nothing on 8000**. 3. `curl http://127.0.0.1:8000/health` fails with *connection refused*. 4. nginx error log (`/var/log/nginx/devops-app.error.log`): `connect() failed (111: Connection refused) while connecting to upstream ... upstream: "http://127.0.0.1:8000/health"`. The very first request after the stop can instead log `recv() failed (104: Connection reset by peer)`, because nginx still holds an idle keep-alive connection to the dead worker; the next request shows *refused*. |
 | **Root cause** | nginx is healthy but its upstream (gunicorn) is not running. |
 | **Fix** | `sudo systemctl start devops-app` |
 | **Verify** | `curl -k https://localhost/health` returns `{"status":"ok",...}`; `systemctl status` shows `active (running)`. |
