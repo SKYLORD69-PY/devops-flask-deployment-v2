@@ -46,6 +46,10 @@ cd devops-flask-deployment
 sudo ./setup.sh                 # optional: --domain app.example.com
 ```
 
+**Before you run it:** copy your SSH public key to the server (`ssh-copy-id <user>@<server-ip>`).
+`setup.sh` only disables password login when the admin user already has a key, so you cannot lock
+yourself out. Useful flags: `--skip-ssh`, `--skip-firewall`, `--admin-user NAME`.
+
 `setup.sh` is idempotent: running it again updates the deployment and keeps the generated secrets.
 Its output is also written to `/var/log/devops-app-setup.log`.
 
@@ -77,6 +81,7 @@ sudo ss -tlnp | grep -E ':(80|443|8000)\b'  # who listens where
 - nginx reverse proxy with HTTP to HTTPS redirect, TLS 1.2/1.3 and security headers
 - Configuration via INI file and environment variables, secrets generated at install time
 - Idempotent `setup.sh` with error handling and a setup log
+- Hardening: SSH key-only login (password and root login disabled) and a `ufw` firewall that allows only 22, 80 and 443
 
 ## Git workflow
 
