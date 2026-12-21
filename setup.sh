@@ -29,6 +29,7 @@ readonly SETUP_LOG="/var/log/devops-app-setup.log"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly REPO_DIR
 DOMAIN=""
+SKIP_FIREWALL=0
 
 # ----------------------------------------------------------------------------
 # Helpers
@@ -49,6 +50,7 @@ Usage: sudo ./setup.sh [options]
 
 Options:
   --domain NAME   host name used in the TLS certificate (default: this machine's hostname)
+  --skip-firewall do not touch the firewall
   -h, --help      show this help
 EOF
 }
@@ -57,6 +59,7 @@ parse_args() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --domain)  [[ $# -ge 2 ]] || die "--domain needs a value"; DOMAIN="$2"; shift 2 ;;
+            --skip-firewall) SKIP_FIREWALL=1; shift ;;
             -h|--help) usage; exit 0 ;;
             *)         usage >&2; die "unknown option: $1" ;;
         esac
@@ -86,7 +89,8 @@ preflight() {
     fi
 
     local required=(app/webapp.py app/wsgi.py app/requirements.txt config/app.conf config/app.env.example
-                    config/devops-app.service config/nginx/devops-app.conf config/logrotate/devops-app)
+                    config/devops-app.service config/nginx/devops-app.conf config/logrotate/devops-app
+                    config/ssh/00-devops-hardening.conf)
     for f in "${required[@]}"; do
         [[ -f "${REPO_DIR}/${f}" ]] || die "missing ${f} - run setup.sh from a full checkout of the repository"
     done
@@ -193,6 +197,28 @@ configure_nginx() {
     systemctl restart nginx
 }
 
+configure_firewall() {
+    if [[ $SKIP_FIREWALL -eq 1 ]]; then
+        log "skipping firewall configuration (--skip-firewall)"
+        return
+    fi
+    command -v ufw >/dev/null 2>&1 || apt-get install -y -qq ufw >/dev/null
+
+    local ssh_port
+    ssh_port="$(sshd -T 2>/dev/null | awk '$1 == "port" { print $2; exit }')" || true
+    ssh_port="${ssh_port:-22}"
+
+    log "configuring ufw: deny incoming, allow ${ssh_port}/tcp (SSH), 80/tcp (HTTP), 443/tcp (HTTPS)"
+    ufw default deny incoming >/dev/null
+    ufw default allow outgoing >/dev/null
+    # SSH is allowed BEFORE the firewall is enabled, otherwise the current session would be cut off
+    ufw allow "${ssh_port}/tcp" comment 'SSH' >/dev/null
+    ufw allow 80/tcp comment 'HTTP' >/dev/null
+    ufw allow 443/tcp comment 'HTTPS' >/dev/null
+    ufw --force enable >/dev/null
+    ufw status verbose
+}
+
 verify_deployment() {
     log "verifying deployment"
     local i
@@ -237,6 +263,7 @@ main() {
     setup_tls_certificate
     install_systemd_service
     configure_nginx
+    configure_firewall
     verify_deployment
     print_summary
 }
