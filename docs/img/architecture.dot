@@ -1,0 +1,29 @@
+digraph arch {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=12, nodesep=0.45, ranksep=0.7, pad=0.3, bgcolor="white", splines=spline];
+  node  [fontname="Helvetica", fontsize=11, shape=box, style="rounded,filled", fillcolor="#f5f7fa", color="#52606d", penwidth=1.2, margin="0.15,0.1"];
+  edge  [fontname="Helvetica", fontsize=9.5, color="#52606d", fontcolor="#323f4b", arrowsize=0.8];
+
+  client [label="Client\nbrowser / curl", shape=ellipse, fillcolor="#e6f6ff", color="#0b69a3"];
+  admin  [label="Admin\nssh (key only)", shape=ellipse, fillcolor="#e6f6ff", color="#0b69a3"];
+  dns    [label="DNS resolver\nname -> IP", shape=ellipse, fillcolor="#fff8e1", color="#b7791f"];
+
+  subgraph cluster_vm {
+    label="Ubuntu server  (VM or physical machine)"; labeljust=l; style="rounded,dashed"; color="#7b8794"; fontsize=12;
+
+    ufw   [label="ufw firewall\ndefault deny incoming\nallow 22, 80, 443", fillcolor="#fde8e8", color="#c53030"];
+    sshd  [label="sshd :22\nPasswordAuthentication no\nPermitRootLogin no", fillcolor="#fde8e8", color="#c53030"];
+    nginx [label="nginx\n:80 redirect to :443\n:443 TLS + reverse proxy", fillcolor="#e3f9e5", color="#2f855a"];
+    app   [label="gunicorn + Flask\n127.0.0.1:8000\nsystemd unit, user devopsapp", fillcolor="#e3f9e5", color="#2f855a"];
+    cfg   [label="Configuration\n/etc/devops-app/app.conf (INI)\n/etc/devops-app/app.env (secrets)", shape=note, fillcolor="#fffbea", color="#b7791f"];
+    mon   [label="Monitoring\ncron -> health_check.sh\ndisk, memory, CPU, GET /health\n-> monitor.log", fillcolor="#f3e8ff", color="#6b46c1"];
+  }
+
+  client -> dns   [label="1. lookup", style=dashed];
+  client -> ufw   [label="2. HTTP/HTTPS\n80 / 443"];
+  admin  -> ufw   [label="SSH 22"];
+  ufw    -> nginx [label="allowed"];
+  ufw    -> sshd  [label="allowed"];
+  nginx  -> app   [label="proxy_pass\nhttp://127.0.0.1:8000"];
+  cfg    -> app   [label="EnvironmentFile\n+ INI file", style=dashed];
+  mon    -> nginx [label="curl /health", style=dashed, constraint=false];
+}
