@@ -1,0 +1,11 @@
+# /etc/logrotate.d/devops-app - rotate application and monitoring logs weekly
+/var/log/devops-app/*.log {
+    su devopsapp devopsapp
+    weekly
+    rotate 4
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}
