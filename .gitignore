@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+venv/
+.venv/
+
+# Secrets and local environment files (templates ending in .example ARE tracked)
+.env
+*.env
+*.key
+*.pem
+*.crt
+
+# Logs and runtime data
+*.log
+*.pid
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
