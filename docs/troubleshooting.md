@@ -86,6 +86,17 @@ or the firewall; if 5 already fails, it is the app.
 | **Fix** | restore port 8000, `sudo nginx -t && sudo systemctl reload nginx` |
 | **Lesson** | "service is running" is not the same as "service is reachable". Always test the path, not only the process. |
 
+### Scenario 5: the application process crashes (crash recovery)
+
+| | |
+|--|--|
+| **Break** | `sudo kill -9 "$(systemctl show devops-app -p MainPID --value)"` (SIGKILL = an abrupt crash) |
+| **Before** | `systemctl show devops-app -p MainPID -p NRestarts` prints the current PID and `NRestarts=0` |
+| **Symptom** | Requests during the 3 to 4 seconds of downtime get `502 Bad Gateway` from nginx; afterwards the app answers again without any human action. |
+| **Diagnosis** | After `sleep 5`: `MainPID` is a different number, `NRestarts=1`, `ActiveState=active`, `curl -sk https://localhost/health` returns 200. `journalctl -u devops-app -n 15 --no-pager` shows `Main process exited, code=killed, status=9/KILL` followed by `Scheduled restart job`. |
+| **Root cause / mechanism** | `config/devops-app.service` has `Restart=on-failure` and `RestartSec=3`: when the main process dies with a signal or a non-zero code, systemd waits 3 seconds and starts it again. `StartLimitBurst=5` within 60 seconds stops a crash loop (see `bad-perms`). |
+| **Lesson** | A crash is restarted automatically, a deliberate `systemctl stop` is not (compare Scenario 1). Supervision by systemd is what makes the service self-healing. |
+
 ## Useful one-liners
 
 ```bash
