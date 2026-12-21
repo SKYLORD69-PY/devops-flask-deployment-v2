@@ -1,0 +1,36 @@
+[Unit]
+Description=DevOps demo web app (gunicorn + Flask)
+Documentation=https://github.com/SKYLORD69-PY/devops-flask-deployment
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=devopsapp
+Group=devopsapp
+WorkingDirectory=/opt/devops-app/app
+EnvironmentFile=/etc/devops-app/app.env
+Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ExecStart=/opt/devops-app/venv/bin/gunicorn \
+    --workers ${GUNICORN_WORKERS} \
+    --bind ${GUNICORN_BIND} \
+    --timeout ${GUNICORN_TIMEOUT} \
+    --access-logfile /var/log/devops-app/access.log \
+    --error-logfile - \
+    wsgi:app
+Restart=on-failure
+RestartSec=3
+
+# Sandboxing: the service can only write to its own log directory
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/devops-app
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target
