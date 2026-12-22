@@ -41,8 +41,8 @@ Tested on Ubuntu 24.04 running on a physical laptop.
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/SKYLORD69-PY/devops-flask-deployment.git
-cd devops-flask-deployment
+git clone https://github.com/SKYLORD69-PY/devops-flask-deployment-v2.git
+cd devops-flask-deployment-v2
 sudo ./setup.sh                 # optional: --domain app.example.com
 ```
 
